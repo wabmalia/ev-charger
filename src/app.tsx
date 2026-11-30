@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ChargeForm, newCharge } from './chargeForm';
-import { handleRedirect, isAccessError, isAuthError, sync, token, trySilentSignIn } from './google';
+import { canOpenShared, handleRedirect, isAccessError, isAuthError, sync, token, trySilentSignIn } from './google';
 import { History } from './history';
 import { Home, type FormState } from './home';
 import { Setup } from './setup';
@@ -32,7 +32,7 @@ export function App() {
   const [form, setForm] = useState<FormState | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState(bootError ?? '');
-  // The sheet is connected but the app has no permission to it yet (drive.file): pick it in Settings.
+  // The sheet is connected but this Google session can't open it (see the sync error for why).
   const [needsAccess, setNeedsAccess] = useState(false);
 
   // Sub-screens push a history entry so the phone's back gesture returns home.
@@ -75,7 +75,9 @@ export function App() {
       if (e instanceof TypeError) setOffline(true); // fetch failed: no network
       else if (isAccessError(e)) {
         setNeedsAccess(true);
-        setSyncError('EV Charger needs your OK to open this sheet. Press "Allow access" in Settings.');
+        setSyncError(canOpenShared()
+          ? "This Google account can't open the sheet. Ask whoever shared it to share it with this account as Editor."
+          : 'EV Charger needs your OK to open this shared sheet. Press "Allow access" in Settings.');
       } else setSyncError(isAuthError(e) ? 'Google session expired. Sign in again in Settings.' : String((e as Error).message));
     }
     setSyncing(false);

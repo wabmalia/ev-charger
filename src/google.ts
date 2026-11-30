@@ -8,11 +8,14 @@ import { SCHEMA, TABLES, type Base, type Table } from './types';
  * popup, because popups are unreliable in installed iOS/Android PWAs.
  * The token lasts ~1h; everything works offline in between and syncs later.
  */
-// `drive.file` (non-sensitive): only sheets this app created or the user picked in the Google
-// Picker (see picker.ts), never the rest of their Drive. No sensitive scope means no scope review
-// when the app is published.
+// `drive.file` (non-sensitive): sheets this app created. Enough for someone who only uses their own sheet.
 // `email` (basic, non-sensitive) lets us remember which account to use for silent sign-in.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file email';
+// `spreadsheets` (sensitive) is asked for only when joining a sheet someone else created (invite
+// link, pasted link, "Allow access"): drive.file can't open those without the Google Picker, and
+// browsers that block third-party cookies break the Picker. Google keeps granted scopes
+// (include_granted_scopes), so later sign-ins and silent renewals still cover it.
+const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 const TOKEN_KEY = 'ev-charger:token';
 const STATE_KEY = 'ev-charger:oauth-state';
 const HINT_KEY = 'ev-charger:login-hint';
@@ -31,23 +34,34 @@ export function redirectUri(): string {
   return location.origin + location.pathname;
 }
 
-export function token(): string | null {
+type StoredToken = { v: string; exp: number; scope?: string };
+
+function stored(): StoredToken | null {
   try {
-    const t = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null') as { v: string; exp: number } | null;
-    return t && t.exp > Date.now() + 60_000 ? t.v : null;
+    const t = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null') as StoredToken | null;
+    return t && t.exp > Date.now() + 60_000 ? t : null;
   } catch {
     return null;
   }
 }
 
-function authorize(silent: boolean) {
+export function token(): string | null {
+  return stored()?.v ?? null;
+}
+
+/** The current session may open any sheet shared with the account, not only ones the app created. */
+export function canOpenShared(): boolean {
+  return !!stored()?.scope?.split(' ').includes(SHEETS_SCOPE);
+}
+
+function authorize(silent: boolean, shared = false) {
   const st = (silent ? 's:' : 'i:') + crypto.randomUUID();
   sessionStorage.setItem(STATE_KEY, st);
   const p = new URLSearchParams({
     client_id: clientId(),
     redirect_uri: redirectUri(),
     response_type: 'token',
-    scope: SCOPE,
+    scope: shared ? `${SCOPE} ${SHEETS_SCOPE}` : SCOPE,
     include_granted_scopes: 'true',
     state: st,
   });
@@ -57,8 +71,9 @@ function authorize(silent: boolean) {
   location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${p}`);
 }
 
-export function signIn() {
-  authorize(false);
+/** `shared`: also ask for access to sheets other people shared (see SHEETS_SCOPE). */
+export function signIn(shared = false) {
+  authorize(false, shared);
 }
 
 export function signOut() {
@@ -92,7 +107,8 @@ export function handleRedirect(): string | null {
   if (p.get('state') !== expected) return silent ? null : 'Google sign-in failed: state mismatch';
   const v = p.get('access_token')!;
   const exp = Date.now() + Number(p.get('expires_in') ?? 3600) * 1000;
-  localStorage.setItem(TOKEN_KEY, JSON.stringify({ v, exp }));
+  const t: StoredToken = { v, exp, scope: p.get('scope') ?? '' };
+  localStorage.setItem(TOKEN_KEY, JSON.stringify(t));
   if (!silent) localStorage.removeItem(NO_SILENT_KEY);
   rememberAccount(v);
   return null;
@@ -109,7 +125,7 @@ function rememberAccount(accessToken: string) {
 }
 
 class AuthError extends Error {}
-/** The sheet exists but this app may not open it yet: the user has to pick it in the Google Picker. */
+/** The sheet can't be opened: not shared with this account, or (drive.file only) not created by the app. */
 class AccessError extends Error {}
 
 /** `path` is relative to the Sheets API, or a full https URL for other Google APIs. */
@@ -127,7 +143,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
     const msg = body?.error?.message ?? `Google Sheets error ${res.status}`;
-    // drive.file: a sheet the app didn't create and the user hasn't picked answers 403 or 404.
+    // A sheet this session may not open answers 403 or 404.
     if (res.status === 403 || res.status === 404) throw new AccessError(msg);
     throw new Error(msg);
   }
@@ -137,9 +153,8 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 export type KnownSheet = { id: string; name: string; modifiedTime: string };
 
 /**
- * Spreadsheets this Google account already lets the app open: ones it created or that were picked
- * before, on any device (drive.file access belongs to the account). Plain API call, no picker, so it
- * also works where browsers block the picker frame (Safari, Firefox strict tracking protection).
+ * Spreadsheets this Google account created with the app, on any device (drive.file access belongs
+ * to the account), so a new device can reconnect with one tap.
  */
 export async function knownSheets(): Promise<KnownSheet[]> {
   const p = new URLSearchParams({
@@ -158,6 +173,18 @@ export function isAuthError(e: unknown) {
 
 export function isAccessError(e: unknown) {
   return e instanceof AccessError;
+}
+
+/** Link that opens the app and connects it to this sheet (handled at boot in app.tsx). */
+export function inviteUrl(id: string) {
+  return `${location.origin}${location.pathname}?sheet=${encodeURIComponent(id)}`;
+}
+
+/** Sheet id from an invite link, a Google Sheets link, or a bare id. Null if it isn't one. */
+export function parseSheetId(text: string): string | null {
+  const t = text.trim();
+  const m = t.match(/[?&]sheet=([\w-]+)/) ?? t.match(/\/spreadsheets\/d\/([\w-]+)/) ?? t.match(/^([\w-]{25,})$/);
+  return m ? m[1] : null;
 }
 
 export function sheetUrl(id: string) {

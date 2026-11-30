@@ -7,8 +7,9 @@ Live at https://ev-charger.wabmalia.eu (custom domain set in the repo Pages sett
   the interface and `SCHEMA`; sync appends missing columns to existing sheets automatically.
 - `src/store.ts` – localStorage state, `save()` marks records dirty and schedules a sync.
 - `src/google.ts` – OAuth implicit flow via redirect (popups break in installed PWAs) + Sheets sync.
-  Scope is `drive.file` (non-sensitive): the app only opens sheets it created or the user picked.
-- `src/picker.ts` – Google Picker (needs `VITE_GOOGLE_API_KEY`); picking a sheet is what grants access to it.
+  Scopes: `drive.file` for sheets the app created; `spreadsheets` (sensitive) only when joining a shared
+  sheet via an invite link (`?sheet=<id>`), a pasted link or "Allow access". No Google Picker (blocked by
+  third-party cookie rules in many browsers).
 - `src/merge.ts` – pure merge plan (tested). `src/metrics.ts` – dashboard numbers (tested).
 - Never hard-delete records; set `deleted: true` so the deletion syncs.
 - Run `npm run check && npm test && npm run build` before pushing.

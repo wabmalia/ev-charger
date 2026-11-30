@@ -11,7 +11,7 @@
 <main>
   <p><a href="./about.html">← EV Charger</a></p>
   <h1>Privacy Policy</h1>
-  <p class="muted">Last updated: 12 November 2026</p>
+  <p class="muted">Last updated: 30 November 2026</p>
 
   <p>EV Charger (<a href="https://ev-charger.wabmalia.eu/">ev-charger.wabmalia.eu</a>)
   is a small, free, open source web app for logging electric car charges. It is a personal project,
@@ -30,9 +30,16 @@
   <p>When you sign in with Google, the app asks for these permissions:</p>
   <ul>
     <li><code>https://www.googleapis.com/auth/drive.file</code>: to create the EV Charger spreadsheet,
-      and to read and write the <code>Vehicles</code>, <code>Meters</code> and <code>Charges</code> tabs
-      of the spreadsheet you connect. Google only lets the app open files it created or that you chose
-      yourself in Google's file picker; it cannot see, list, read or change anything else in your Drive.</li>
+      read and write the <code>Vehicles</code>, <code>Meters</code> and <code>Charges</code> tabs
+      of it, and list the EV Charger spreadsheets you created so another device can reconnect.
+      With this permission Google only lets the app open files it created; it cannot see, list, read or
+      change anything else in your Drive.</li>
+    <li><code>https://www.googleapis.com/auth/spreadsheets</code>: asked for only when you join a
+      spreadsheet someone else created and shared with you (with an invite link or by pasting the
+      sheet's link). It is used to read and write the <code>Vehicles</code>, <code>Meters</code> and
+      <code>Charges</code> tabs of that one spreadsheet. Google's permission covers all spreadsheets
+      your account can open, but the app only ever opens the one you connected: it never lists, reads,
+      changes or deletes any other spreadsheet.</li>
     <li><code>email</code>: your Google account email address, kept only in your browser as a sign-in
       hint so the app can renew your Google session without asking you again.</li>
   </ul>

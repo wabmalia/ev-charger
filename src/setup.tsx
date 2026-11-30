@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
-  clientId, createSpreadsheet, knownSheets, redirectUri, sheetUrl, signIn, signOut, token,
-  type KnownSheet,
+  canOpenShared, clientId, createSpreadsheet, inviteUrl, knownSheets, parseSheetId, redirectUri, sheetUrl,
+  signIn, signOut, token, type KnownSheet,
 } from './google';
 import { InstallCard } from './install';
-import { pickerAvailable, pickSheet } from './picker';
 import { rateHistory } from './metrics';
 import { confirmReplaceLocal, getState, importData, pendingCount, connectSheet, remove, save, updateSettings, useStore } from './store';
 import { chargeCost, sortKey, uid, type Data, type Meter, type Vehicle } from './types';
@@ -152,8 +151,9 @@ function SyncCard(props: { onSync: () => void; error: string; needsAccess: boole
   const signedIn = !!token();
   const pending = pendingCount(s);
   const [known, setKnown] = useState<KnownSheet[] | null>(null);
+  const [link, setLink] = useState('');
 
-  // Sheets this account already gave the app access to (any device): connect without the picker.
+  // Sheets this account created with the app (any device): reconnect with one tap.
   useEffect(() => {
     if (!signedIn || spreadsheetId) return;
     knownSheets().then(setKnown, () => setKnown([]));
@@ -165,17 +165,25 @@ function SyncCard(props: { onSync: () => void; error: string; needsAccess: boole
     props.onSync();
   }
 
-  /** Google Picker (picker.ts): picking a sheet is what lets the app open it. Null if cancelled. */
-  async function pick(fileId?: string): Promise<string | null> {
-    setMsg('');
-    setBusy(true);
+  /** Join a sheet someone shared: needs the `spreadsheets` scope, so ask Google for it if missing. */
+  function join() {
+    const id = parseSheetId(link);
+    if (!id) return setMsg("That doesn't look like an EV Charger invite or Google Sheets link.");
+    if (!confirmReplaceLocal()) return;
+    connectSheet(id, 'replace');
+    if (canOpenShared()) props.onSync();
+    else signIn(true);
+  }
+
+  async function invite(id: string) {
+    const url = inviteUrl(id);
+    const how = 'Share the sheet with them in Google too (Open sheet → Share, as Editor), or the link won\'t open it for them.';
     try {
-      return await pickSheet(fileId);
+      if (navigator.share) await navigator.share({ title: 'EV Charger', text: 'Log our car charges with me in EV Charger', url });
+      else await navigator.clipboard.writeText(url);
+      setMsg(`${navigator.share ? 'Invite link shared.' : 'Invite link copied.'} ${how}`);
     } catch (e) {
-      setMsg(String((e as Error).message));
-      return null;
-    } finally {
-      setBusy(false);
+      if ((e as Error).name !== 'AbortError') setMsg(`${url} · ${how}`);
     }
   }
 
@@ -210,14 +218,14 @@ function SyncCard(props: { onSync: () => void; error: string; needsAccess: boole
               ? `Signed out. ${pending ? `${pending} change(s) waiting. ` : ''}Sign in again to sync.`
               : 'Data lives in a Google Sheet in your Drive. Share the sheet with your partner and they can log charges too.'}
           </p>
-          <div class="actions"><button class="primary" onClick={signIn}>Sign in with Google</button></div>
+          <div class="actions"><button class="primary" onClick={() => signIn(!!spreadsheetId && !lastSyncAt)}>Sign in with Google</button></div>
         </>
       ) : !spreadsheetId ? (
         <>
           <p class="signed-in">✓ Signed in with Google <button class="link" onClick={() => { signOut(); updateSettings({}); }}>Sign out</button></p>
           <p class="muted small">
-            Create a fresh sheet, or if someone already set one up and shared it with you in Google,
-            choose it from your Drive. An existing sheet's data replaces what's on this phone; a new sheet keeps it.
+            Create a fresh sheet, or join one someone shared with you by pasting their invite link (or the
+            sheet's link). A joined sheet's data replaces what's on this phone; a new sheet keeps it.
           </p>
           {known && known.length > 0 && (
             <>
@@ -237,21 +245,15 @@ function SyncCard(props: { onSync: () => void; error: string; needsAccess: boole
               try { connect(await createSpreadsheet(), 'upload'); } catch (e) { setMsg(String((e as Error).message)); }
               setBusy(false);
             }}>Create a new sheet</button>
-            {pickerAvailable() && (
-              <button class="secondary" disabled={busy} onClick={async () => {
-                const id = await pick();
-                if (id) connect(id, 'replace');
-              }}>Choose from Drive</button>
-            )}
           </div>
-          {pickerAvailable() && (
-            <p class="muted small">
-              If Google's file picker shows an error, your browser is blocking Google inside this page
-              (strict privacy settings, for example Safari or Firefox). Pick the sheet once in another browser
-              such as Chrome: the access belongs to your Google account, so the sheet then shows up above on
-              every device. Or turn tracking protection off for this site.
-            </p>
-          )}
+          <form class="form" onSubmit={(e) => { e.preventDefault(); join(); }}>
+            <div class="grid">
+              <Field label="Join a shared sheet" wide>
+                <input value={link} onInput={(e) => setLink((e.target as HTMLInputElement).value)} placeholder="Paste invite or sheet link" />
+              </Field>
+            </div>
+            <div class="actions"><button class="secondary" type="submit" disabled={busy || !link.trim()}>Join</button></div>
+          </form>
         </>
       ) : (
         <>
@@ -259,19 +261,14 @@ function SyncCard(props: { onSync: () => void; error: string; needsAccess: boole
             {lastSyncAt ? `Last synced ${new Date(lastSyncAt).toLocaleString()}` : 'Not synced yet'}
             {pending ? ` · ${pending} change(s) pending` : ''}
           </p>
-          {props.needsAccess && signedIn && pickerAvailable() && (
+          {props.needsAccess && signedIn && !canOpenShared() && (
             <div class="actions">
-              <button class="primary" disabled={busy} onClick={async () => {
-                if (await pick(spreadsheetId)) props.onSync();
-              }}>Allow access</button>
+              <button class="primary" onClick={() => signIn(true)}>Allow access</button>
             </div>
           )}
           <div class="actions wrap">
             <a class="button ghost" href={sheetUrl(spreadsheetId)} target="_blank" rel="noopener">Open sheet</a>
-            <button class="ghost" onClick={async () => {
-              try { await navigator.clipboard.writeText(sheetUrl(spreadsheetId)); setMsg('Sheet link copied. Share the sheet with them in Google (Editor), then they pick it under Settings → Choose from Drive.'); }
-              catch { setMsg(sheetUrl(spreadsheetId)); }
-            }}>Copy sheet link</button>
+            <button class="ghost" onClick={() => invite(spreadsheetId)}>Invite someone</button>
           </div>
         </>
       )}

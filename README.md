@@ -26,9 +26,9 @@ Apple developer account (CloudKit). Google works on iPhone too.
 ## Google OAuth setup (one time, free)
 
 1. https://console.cloud.google.com → create a project (e.g. "EV Charger").
-2. **APIs & Services → Library** → enable **Google Sheets API** and **Google Picker API**.
+2. **APIs & Services → Library** → enable **Google Sheets API** and **Google Drive API**.
 3. **OAuth consent screen** (Google Auth Platform): External, app name "EV Charger",
-   Data access: add the scope `.../auth/drive.file`. Branding: home page, privacy and terms
+   Data access: add the scopes `.../auth/drive.file` and `.../auth/spreadsheets`. Branding: home page, privacy and terms
    on `https://ev-charger.wabmalia.eu/` (`about.html`, `privacy.html`, `terms.html`), authorized
    domain `wabmalia.eu`. The domain is verified in Search Console as a Domain property (DNS TXT
    record in the Hetzner zone); a github.io address can't pass brand verification.
@@ -36,10 +36,8 @@ Apple developer account (CloudKit). Google works on iPhone too.
 4. **Credentials → Create credentials → OAuth client ID → Web application**:
    - Authorized JavaScript origins: `https://ev-charger.wabmalia.eu`, `http://localhost:5173`
    - Authorized redirect URIs: `https://ev-charger.wabmalia.eu/`, `http://localhost:5173/`
-5. **Credentials → Create credentials → API key** for the file picker. Restrict it to the
-   **Google Picker API** and to the websites `https://ev-charger.wabmalia.eu/*` and `http://localhost:5173/*`.
-6. Put both in `.env` (`VITE_GOOGLE_CLIENT_ID=...`, `VITE_GOOGLE_API_KEY=...`). They are public,
-   so they are committed. The client id can also be overridden per device under Setup.
+5. Put the client id in `.env` (`VITE_GOOGLE_CLIENT_ID=...`). It is public, so it is committed.
+   It can also be overridden per device under Setup.
 
 A Google session lasts about an hour. When the app opens
 with an expired session it renews it silently (a quick redirect to Google with
@@ -48,24 +46,24 @@ instead. Everything keeps working offline in the meantime and syncs later.
 No refresh tokens: a static site can't keep the client secret Google requires for
 them.
 
-Scopes: `drive.file` and `email` (the email is kept on the device as the login
-hint for silent sign-in). Add both under Data access on the consent screen. Neither
-is sensitive, so publishing the app only needs brand verification, not a scope review.
+Scopes:
 
-`drive.file` only lets the app open sheets it created or that the user picked in the
-Google Picker. So a shared sheet is opened with **Choose from Drive** (Settings); there is
-no paste-a-link option, the picker is what grants access. If a connected sheet answers
-"no access" (for example after an invite link), Settings shows **Allow access**.
+- `drive.file` (non-sensitive): sheets the app created. Someone who only uses their own sheet
+  never sees more than this. Settings lists the sheets the account created with the app (Drive
+  API `files.list`, which with `drive.file` only returns those), so a new device reconnects in one tap.
+- `email`: kept on the device as the login hint for silent sign-in.
+- `spreadsheets` (sensitive, needs Google's scope verification): asked for only when joining a
+  sheet someone else created, through an invite link, a pasted link or **Allow access**.
+  `include_granted_scopes` keeps it in later sign-ins and silent renewals.
 
-The picker is a frame from docs.google.com inside the app, so it needs the browser to let
-Google use its cookies there. Browsers with strict cross-site cookie blocking (Waterfox,
-Firefox in strict mode) answer it with a 401 and the picker says the API key is invalid.
-Chrome works; allow cookies for the site or turn off tracking protection for it otherwise.
-Settings also lists the sheets the account already allowed (Drive API `files.list`, which with
-`drive.file` only returns those), so a new device connects without the picker.
-Picking is a one-time step per sheet and Google account: the access it grants belongs to
-the account, so picking once in any browser makes the sheet open everywhere, including an
-iPhone PWA where the picker might be blocked.
+Sharing: **Invite someone** (Settings) shares or copies `https://ev-charger.wabmalia.eu/?sheet=<id>`.
+The owner also shares the sheet itself with that person in Google (Editor). Opening the link
+connects the app to the sheet and sign-in asks for `spreadsheets`. Settings also accepts a
+pasted invite or Google Sheets link.
+
+The Google Picker was used before (with `drive.file` only) but dropped: it's a docs.google.com
+frame that needs third-party cookies, so Safari, Firefox, any browser on iOS and Chrome with
+cookies blocked or several Google accounts answer it with "The API developer key is invalid".
 
 ## Develop
 
