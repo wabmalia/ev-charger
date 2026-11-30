@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ChargeCard } from './chargeCard';
-import { ChargeForm, type Mode } from './chargeForm';
+import { ChargeSheet } from './chargeSheet';
+import type { Mode } from './chargeForm';
 import { computeMetrics, kmSincePrevious } from './metrics';
 import { InstallBanner } from './install';
 import { MeterForm, VehicleForm } from './setup';
@@ -12,7 +13,7 @@ export interface FormState { mode: Mode; charge: Charge }
 
 export function Home(props: { go: (v: 'history' | 'stats') => void }) {
   const { data } = useStore();
-  const [edit, setEdit] = useState<Charge | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [, tick] = useState(0);
   const latestRef = useRef<HTMLElement>(null);
   const fit = useFitCount(latestRef, data);
@@ -86,7 +87,7 @@ export function Home(props: { go: (v: 'history' | 'stats') => void }) {
                 where={where(c)}
                 km={km.get(c.id)}
                 car={vehicles.length > 1 ? vName(c.vehicleId) : undefined}
-                onEdit={() => setEdit(c)}
+                onOpen={() => setOpen(c.id)}
               />
             ))}
           </div>
@@ -95,11 +96,7 @@ export function Home(props: { go: (v: 'history' | 'stats') => void }) {
         )}
       </section>
 
-      {edit && (
-        <Sheet title="Edit charge" onClose={() => setEdit(null)}>
-          <ChargeForm mode="edit" charge={edit} onDone={() => setEdit(null)} />
-        </Sheet>
-      )}
+      {open && <ChargeSheet id={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

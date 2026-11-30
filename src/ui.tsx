@@ -92,7 +92,7 @@ export function NumInput(props: {
   );
 }
 
-export function Sheet(props: { title: string; onClose: () => void; children: ComponentChildren }) {
+export function Sheet(props: { title: string; subtitle?: string; onClose: () => void; children: ComponentChildren }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
     addEventListener('keydown', k);
@@ -106,7 +106,10 @@ export function Sheet(props: { title: string; onClose: () => void; children: Com
     <div class="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
       <div class="sheet" role="dialog" aria-label={props.title}>
         <header class="sheet-head">
-          <h2>{props.title}</h2>
+          <div class="sheet-titles">
+            <h2>{props.title}</h2>
+            {props.subtitle && <p class="sheet-sub">{props.subtitle}</p>}
+          </div>
           <button class="icon" aria-label="Close" onClick={props.onClose}>✕</button>
         </header>
         <div class="sheet-body">{props.children}</div>

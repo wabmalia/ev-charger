@@ -17,8 +17,9 @@ export function Stats() {
   const from = period === 'year' ? new Date(now.getFullYear(), 0, 1).getTime()
     : period === '12m' ? new Date(now.getFullYear() - 1, now.getMonth() + 1, 1).getTime() : 0;
   const charges = data.charges.filter((c) => sortKey(c) >= from && (!vehicle || c.vehicleId === vehicle));
+  // Your electric boards one by one; every charge without one (public, friends...) as one group.
   const m = computeMetrics(charges, data.vehicles, (c) =>
-    data.meters.find((x) => x.id === c.meterId)?.name ?? (c.location || 'Other / public'));
+    data.meters.find((x) => x.id === c.meterId)?.name ?? 'Public / other');
 
   if (!data.charges.some((c) => !c.deleted && c.status === 'done')) {
     return <p class="empty">Stats show up after your first finished charge.</p>;

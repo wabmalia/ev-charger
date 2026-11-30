@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeMetrics, kmSincePrevious } from './metrics';
+import { chargeDetail, computeMetrics, kmSincePrevious } from './metrics';
 import type { Charge, Vehicle } from './types';
 
 const v: Vehicle = { id: 'v', name: 'Car', batteryKwh: 50, notes: '', updatedAt: 0, deleted: false };
@@ -100,5 +100,48 @@ describe('kmSincePrevious', () => {
     expect(km.has(c.id)).toBe(false);
     expect(km.has(d.id)).toBe(false);
     expect(km.has(other.id)).toBe(false);
+  });
+});
+
+describe('chargeDetail', () => {
+  const a = ch(1, { kwh: 20, odometerKm: 1000, startPct: 20, endPct: 80 });
+  const other = ch(2, { vehicleId: 'w', odometerKm: 5000, endPct: 90 });
+  const b = ch(4, { kwh: 25, odometerKm: 1200, startPct: 40, endPct: 90 });
+  const c = ch(5, { kwh: 5, odometerKm: 1210, startPct: 88, endPct: 95 });
+  const all = [a, other, b, c];
+
+  it('uses the same car\'s previous charge for the drive in between', () => {
+    const d = chargeDetail(all, [v], b.id)!;
+    expect(d.prev?.id).toBe(a.id);
+    expect(d.km).toBe(200);
+    expect(d.usedPct).toBe(40);
+    expect(d.usedKwh).toBeCloseTo(20);
+    expect(d.kwhPer100km).toBeCloseTo(10);
+    expect(d.days).toBeCloseTo(3 - 4 / 24 + 0); // day 1 24:00 -> day 4 20:00
+    expect(d.kmPerPct).toBeCloseTo(5);
+    expect(d.rangeFrom).toBe('drive');
+  });
+
+  it('this charge: added %, battery kWh, efficiency and power', () => {
+    const d = chargeDetail(all, [v], b.id)!;
+    expect(d.addedPct).toBe(50);
+    expect(d.batteryKwh).toBeCloseTo(25);
+    expect(d.efficiency).toBeCloseTo(1);
+    expect(d.avgKw).toBeCloseTo(25 / 4);
+  });
+
+  it('falls back to the typical drive when this one is too short', () => {
+    const d = chargeDetail(all, [v], c.id)!;
+    expect(d.km).toBe(10);
+    expect(d.rough).toBe(true);
+    expect(d.rangeFrom).toBe('typical');
+    expect(d.kmPerPct).toBeCloseTo(5); // typical 10 kWh/100 km on a 50 kWh battery
+  });
+
+  it('first charge has no previous', () => {
+    const d = chargeDetail(all, [v], a.id)!;
+    expect(d.prev).toBeNull();
+    expect(d.km).toBeNull();
+    expect(d.days).toBeNull();
   });
 });

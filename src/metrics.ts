@@ -225,3 +225,79 @@ export function kmSincePrevious(charges: Charge[]): Map<string, number> {
   }
   return out;
 }
+
+/** Numbers for one finished charge, and for the drive since the same car's previous charge. */
+export interface ChargeDetail {
+  /** The same car's previous finished charge, if any. */
+  prev: Charge | null;
+  addedPct: number | null;
+  /** Energy that reached the battery (added % of the battery size). */
+  batteryKwh: number | null;
+  /** batteryKwh / meter kWh, when plausible. */
+  efficiency: number | null;
+  /** Average charging power in kW. */
+  avgKw: number | null;
+  /** From the end of the previous charge to the start of this one. */
+  days: number | null;
+  km: number | null;
+  /** Battery % used on the drive: previous end % minus this start %. */
+  usedPct: number | null;
+  usedKwh: number | null;
+  kwhPer100km: number | null;
+  /** The drive is shorter than MIN_STRETCH_KM, so its consumption is only a rough figure. */
+  rough: boolean;
+  /** Estimated km per battery %: from this drive when long enough, else this car's typical drive. */
+  kmPerPct: number | null;
+  rangeFrom: 'drive' | 'typical' | null;
+}
+
+export function chargeDetail(charges: Charge[], vehicles: Vehicle[], id: string): ChargeDetail | null {
+  const c = charges.find((x) => x.id === id);
+  if (!c) return null;
+  const list = charges
+    .filter((x) => !x.deleted && x.status === 'done' && x.vehicleId === c.vehicleId)
+    .sort((a, b) => sortKey(a) - sortKey(b));
+  const i = list.findIndex((x) => x.id === id);
+  const prev = i > 0 ? list[i - 1]! : null;
+  const cap = vehicles.find((v) => v.id === c.vehicleId)?.batteryKwh ?? null;
+
+  const addedPct = c.startPct != null && c.endPct != null && c.endPct > c.startPct ? c.endPct - c.startPct : null;
+  const batteryKwh = addedPct != null && cap ? (addedPct / 100) * cap : null;
+  const e = batteryKwh != null && c.kwh ? batteryKwh / c.kwh : null;
+  const hours = c.startedAt != null && c.endedAt != null && c.endedAt > c.startedAt ? (c.endedAt - c.startedAt) / 3600000 : null;
+
+  const prevEnd = prev ? prev.endedAt ?? prev.startedAt : null;
+  const km = prev?.odometerKm != null && c.odometerKm != null && c.odometerKm > prev.odometerKm ? c.odometerKm - prev.odometerKm : null;
+  const usedPct = prev?.endPct != null && c.startPct != null && prev.endPct > c.startPct ? prev.endPct - c.startPct : null;
+  const usedKwh = usedPct != null && cap ? (usedPct / 100) * cap : null;
+  const rough = km != null && km < MIN_STRETCH_KM;
+
+  let kmPerPct: number | null = null;
+  let rangeFrom: ChargeDetail['rangeFrom'] = null;
+  if (km != null && usedPct != null && !rough) {
+    kmPerPct = km / usedPct;
+    rangeFrom = 'drive';
+  } else if (cap) {
+    const typical = stretchRange(computeMetrics(list, vehicles, () => '').stretches);
+    if (typical) {
+      kmPerPct = cap / typical.median;
+      rangeFrom = 'typical';
+    }
+  }
+
+  return {
+    prev,
+    addedPct,
+    batteryKwh,
+    efficiency: e != null && e > 0.5 && e <= 1.05 ? e : null,
+    avgKw: hours && c.kwh ? c.kwh / hours : null,
+    days: prevEnd != null && c.startedAt != null && c.startedAt > prevEnd ? (c.startedAt - prevEnd) / 86400000 : null,
+    km,
+    usedPct,
+    usedKwh,
+    kwhPer100km: km != null && usedKwh != null ? (usedKwh / km) * 100 : null,
+    rough,
+    kmPerPct,
+    rangeFrom,
+  };
+}

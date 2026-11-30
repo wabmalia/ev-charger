@@ -1,14 +1,14 @@
 import { useState } from 'preact/hooks';
 import { ChargeCard } from './chargeCard';
-import { ChargeForm } from './chargeForm';
+import { ChargeSheet } from './chargeSheet';
 import { kmSincePrevious, monthKey } from './metrics';
 import { useStore } from './store';
 import { chargeCost, sortKey, type Charge } from './types';
-import { money, num, Sheet } from './ui';
+import { money, num } from './ui';
 
 export function History() {
   const { data } = useStore();
-  const [edit, setEdit] = useState<Charge | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [vehicle, setVehicle] = useState('');
   const vehicles = data.vehicles.filter((v) => !v.deleted);
   const charges = data.charges
@@ -55,18 +55,14 @@ export function History() {
                   where={where(c)}
                   km={km.get(c.id)}
                   car={vehicles.length > 1 ? vName(c.vehicleId) : undefined}
-                  onEdit={() => setEdit(c)}
+                  onOpen={() => setOpen(c.id)}
                 />
               ))}
             </div>
           </section>
         );
       })}
-      {edit && (
-        <Sheet title="Edit charge" onClose={() => setEdit(null)}>
-          <ChargeForm mode="edit" charge={edit} onDone={() => setEdit(null)} />
-        </Sheet>
-      )}
+      {open && <ChargeSheet id={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
