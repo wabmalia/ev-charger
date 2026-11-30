@@ -178,10 +178,11 @@ function SyncCard(props: { onSync: () => void; error: string; needsAccess: boole
   async function invite(id: string) {
     const url = inviteUrl(id);
     const how = 'Share the sheet with them in Google too (Open sheet → Share, as Editor), or the link won\'t open it for them.';
+    const canShare = 'share' in navigator;
     try {
-      if (navigator.share) await navigator.share({ title: 'EV Charger', text: 'Log our car charges with me in EV Charger', url });
+      if (canShare) await navigator.share({ title: 'EV Charger', text: 'Log our car charges with me in EV Charger', url });
       else await navigator.clipboard.writeText(url);
-      setMsg(`${navigator.share ? 'Invite link shared.' : 'Invite link copied.'} ${how}`);
+      setMsg(`${canShare ? 'Invite link shared.' : 'Invite link copied.'} ${how}`);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setMsg(`${url} · ${how}`);
     }

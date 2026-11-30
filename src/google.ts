@@ -184,7 +184,7 @@ export function inviteUrl(id: string) {
 export function parseSheetId(text: string): string | null {
   const t = text.trim();
   const m = t.match(/[?&]sheet=([\w-]+)/) ?? t.match(/\/spreadsheets\/d\/([\w-]+)/) ?? t.match(/^([\w-]{25,})$/);
-  return m ? m[1] : null;
+  return m?.[1] ?? null;
 }
 
 export function sheetUrl(id: string) {
