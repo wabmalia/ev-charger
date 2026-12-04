@@ -11,7 +11,7 @@
 <main>
   <p><a href="./about.html">← EV Charger</a></p>
   <h1>Privacy Policy</h1>
-  <p class="muted">Last updated: 2 December 2026</p>
+  <p class="muted">Last updated: 4 December 2026</p>
 
   <p>EV Charger (<a href="https://ev-charger.wabmalia.eu/">ev-charger.wabmalia.eu</a>)
   is a small, free, open source web app for logging electric car charges. It is a personal project,
@@ -56,14 +56,30 @@
   <p>The app never shares your data. If you share your Google Sheet with someone, that happens in Google
   under your control, and that person can see the data in the sheet.</p>
 
-  <h2>How your data is protected</h2>
+  <h2>Data protection</h2>
+  <p>EV Charger protects Google user data, including the sensitive data accessed through the
+  <code>spreadsheets</code> scope, with these mechanisms:</p>
   <ul>
-    <li>All traffic between your browser and Google uses HTTPS. The app has no server of its own, so
-      Google user data never passes through or is stored on any system run by the developer.</li>
-    <li>The Google access token stays in your browser, is only sent to Google, and expires after about
-      an hour. The app does not request or keep refresh tokens.</li>
-    <li>Access to the spreadsheet is controlled by Google: only accounts the sheet is shared with can
-      open it.</li>
+    <li><strong>Encryption in transit:</strong> the app is only served over HTTPS (HTTP is redirected to
+      HTTPS), and every request to Google's APIs uses HTTPS (TLS). Google user data is never sent
+      unencrypted.</li>
+    <li><strong>Encryption at rest:</strong> the synced data lives in your own Google Sheet, which Google
+      stores encrypted at rest. The developer runs no server, database or storage of its own, so Google
+      user data is never stored on, logged by or passed through any system controlled by the developer.</li>
+    <li><strong>Least-privilege access:</strong> the app asks for the narrowest Google permissions it
+      needs. The <code>spreadsheets</code> permission is only requested when you join a sheet someone shared
+      with you, and the app only opens the one sheet you connected.</li>
+    <li><strong>Short-lived tokens:</strong> sign-in uses Google's OAuth 2.0. The access token expires
+      after about an hour, is only ever sent to Google's APIs, and the app never requests or stores refresh
+      tokens or your Google password. The OAuth <code>state</code> parameter is checked on every sign-in
+      to reject forged sign-in responses.</li>
+    <li><strong>Browser isolation:</strong> data kept on your device (your charges and the access token)
+      is stored in your browser's local storage for this site, which the browser only lets pages from
+      ev-charger.wabmalia.eu read. The app loads no third-party scripts, analytics or ads that could read it.</li>
+    <li><strong>Access control on the sheet:</strong> who can open your spreadsheet is controlled by Google
+      sharing settings that you manage. Revoking the app's access at
+      <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> stops all
+      further access immediately.</li>
   </ul>
 
   <h2>Data retention</h2>
